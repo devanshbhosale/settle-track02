@@ -56,4 +56,18 @@ The team filters propose one way of routing work. Finance checks bank difference
 
 The first batch comparison could overlook an incorrect individual payout. The ledger now compares each known capture less fees against its settlement line separately from checking the bank transfer. A one-paise test produces offsetting gaps at those two stages. Other changes cover pending checkouts, post-month refunds before the cutoff, import header validation and limiting webhook bodies before parsing.
 
-The 25 JUnit tests cover the original month plus targeted variations, including a January fixture, dispute dates, provider parsing, malformed signed bodies, conflicting IDs and an invalid import after a successful one. The full local replay used the supplied emitter. The public application starts with the supplied archive. An empty Events tab only means no signed deliveries have been recorded there.
+The initial 25 JUnit tests cover the original month plus targeted variations, including a January fixture, dispute dates, provider parsing, malformed signed bodies, conflicting IDs and an invalid import after a successful one. The full local replay used the supplied emitter. The public application starts with the supplied archive. An empty Events tab only means no signed deliveries have been recorded there.
+
+## Investigation workflow
+
+The dashboard keeps three facts separate. A case can have a gross exposure, a smaller net bank impact, and a human review status. The recovery preview subtracts only selected net impacts. It is a scenario. It cannot change bank evidence or the full export.
+
+A reviewer can expand the transfer, inspect the original line and see the full bank batch separately. The CSV detail view omits customer email. Transfers are matched by reference, never by amount alone. The trail displays the supplied reports. Reconciliation notes also include webhook evidence. A new event need not have its own CSV row.
+
+High priority starts at ₹1,000 in gross exposure. Smaller overdue remittances and settlements are marked overdue. Other duplicate charges and failed refunds are marked customer. This is a routing assumption, not a company policy. Filter by issue type to find every overdue case across amounts.
+
+The demo uses a random HTTP-only, same-site cookie with a 30-day lifetime. Notes are private to that browser profile. They remain in SQL after cookie expiry until database cleanup. The case identity combines month, category, order, reference and exposure. A unique revision key rejects conflicting edits. This is a single-service demo without staff authentication or cross-device collaboration. Drafts stay in tab session storage. Use fictional notes only.
+
+The guided importer validates filenames, headers and parseability, runs the reconciliation and shows differences before applying the month. The UI sends the original snapshot ID with the commit so another report change requires review. The direct API still accepts an authorised import without the optional preview guard.
+
+The activity view combines unique signed events with separate duplicate and rejection records. Invalid bodies are discarded. Historical rejected attempts from before logging are unknown. Thirty backend tests passed in total. The additional tests cover source lookup, batch evidence, browser isolation and conflict checks, preview safety and rejection logging. Local browser tests exercised the complete case lifecycle, keyboard navigation, CSV selection and a nine-file preview. The local emitter run recorded 3,619 unique events, 120 duplicates and one rejected signature. These are local measurements.
