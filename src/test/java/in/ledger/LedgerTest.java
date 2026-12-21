@@ -1,0 +1,68 @@
+package in.ledger;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockMultipartFile;
+import java.nio.file.*;
+import java.util.*;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:unit;MODE=PostgreSQL","WEBHOOK_SECRET=unit-test-only","IMPORT_KEY=test-import"})
+@AutoConfigureMockMvc
+class LedgerTest {
+    @Autowired ObjectMapper mapper;
+    @Autowired MockMvc mvc;
+    @Test void accountingIdentityAndExport() throws Exception {
+        var r=new Ledger().run(App.sample(),App.archive(mapper));
+        assertEquals(5000,r.orders());
+        assertEquals(508472013,r.received());
+        assertEquals(r.expected(),r.received()+r.transit()+r.gap());
+        assertEquals(48,r.issues().size());
+        assertEquals(Files.readString(Path.of("output/exceptions.csv")).replace("\r",""),r.csv().replace("\r",""));
+        assertEquals(10000,r.issues().stream().filter(f->f.order_id().equals("PG102367")).findFirst().orElseThrow().amount());
+    }
+    @Test void boundariesReversalsAndRetries() throws Exception {
+        var events=App.archive(mapper);
+        Collections.reverse(events);
+        var r=new Ledger().run(App.sample(),events);
+        assertFalse(r.issues().stream().anyMatch(f->Set.of("PG100140","PG101533","PG120841").contains(f.order_id())));
+        assertEquals(4,r.issues().stream().filter(f->f.issue_type().equals("DUPLICATE_PAYMENT")).count());
+        assertEquals(5,r.issues().stream().filter(f->f.issue_type().equals("PAID_WITHOUT_CAPTURE")).count());
+        assertEquals(10,r.issues().stream().filter(f->f.issue_type().equals("COD_OVERDUE")).count());
+    }
+    @Test void bankChangesFlowThrough() throws Exception {
+        var data=App.sample();
+        data.compute("bank_statement",(k,s)->s.replace("23383.04","23633.04"));
+        var r=new Ledger().run(data,App.archive(mapper));
+        assertEquals(47,r.issues().size());
+        assertEquals(10152998,r.gap());
+        assertEquals(r.expected(),r.received()+r.transit()+r.gap());
+    }
+    @Test void webhookAuthenticationAndReplay() throws Exception {
+        var event=App.archive(mapper).getFirst();
+        var raw=mapper.writeValueAsBytes(event);
+        var mac=Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("unit-test-only".getBytes(UTF_8),"HmacSHA256"));
+        var sig=HexFormat.of().formatHex(mac.doFinal(raw));
+        for(int i=0;i<2;i++)
+            mvc.perform(post("/webhooks/payments").header("X-Event-Id",event.id()).header("X-Signature",sig).content(raw)).andExpect(status().isOk());
+        mvc.perform(post("/webhooks/payments").header("X-Event-Id",event.id()).header("X-Signature",sig).content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/webhooks/payments").header("X-Event-Id","other").header("X-Signature",sig).content(raw)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/events")).andExpect(jsonPath("$.count").value(1));
+    }
+    @Test void importIsGuardedAndAtomic() throws Exception {
+        var f=new MockMultipartFile("files","store_orders.csv","text/csv",new byte[0]);
+        mvc.perform(multipart("/api/import").file(f).header("X-Import-Key","bad")).andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/import").file(f).header("X-Import-Key","test-import")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/report")).andExpect(jsonPath("$.orders").value(5000));
+    }
+}

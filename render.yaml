@@ -1,0 +1,32 @@
+databases:
+  - name: settle-track02-db
+    plan: free
+    region: singapore
+    databaseName: settle
+    ipAllowList: []
+services:
+  - type: web
+    name: settle-track02
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: DB_HOST
+        fromDatabase:
+          name: settle-track02-db
+          property: host
+      - key: DB_USER
+        fromDatabase:
+          name: settle-track02-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: settle-track02-db
+          property: password
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: IMPORT_KEY
+        generateValue: true

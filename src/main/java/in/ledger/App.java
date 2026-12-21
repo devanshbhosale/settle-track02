@@ -92,11 +92,12 @@ public class App {
         if(cached!=null && revision==current)return cached;
         var files=new HashMap<String,String>();
         db.query("select name,body from reports",rs->{files.put(rs.getString(1),rs.getString(2));});
+        if(demo==null)demo=sample(); 
         if(files.isEmpty()){
-            if(demo==null)demo=sample();
+
             files.putAll(demo);
         }
-        var events=demo==null || !files.equals(demo) ? new ArrayList<Event>() : archive(mapper);
+        var events=!files.get("store_orders").replace("\r","").equals(demo.get("store_orders").replace("\r","")) ? new ArrayList<Event>() : archive(mapper);
         for(String body:db.queryForList("select body from hooks order by event_id",String.class))
             events.add(mapper.readValue(body,Event.class));
         cached=new Ledger().run(files,events);
