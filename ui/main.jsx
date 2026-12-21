@@ -2,91 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-const cash = (n) =>
-  "₹" + (n / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const names = {
-  SETTLEMENT_ITEM_MISMATCH: "Payout line mismatch",
-  MISSING_BANK_CREDIT: "Missing bank credit",
-  BANK_AMOUNT_MISMATCH: "Bank amount mismatch",
-  COD_OVERDUE: "COD overdue",
-  COD_SHORT_REMITTANCE: "COD shortfall",
-  DUPLICATE_PAYMENT: "Duplicate charge",
-  ORPHAN_PAYMENT: "No store order",
-  PAID_WITHOUT_CAPTURE: "No capture",
-  PAYMENT_AMOUNT_MISMATCH: "Capture mismatch",
-  REFUND_FAILED: "Failed refund",
-  UNSETTLED_PAYMENT: "Unsettled payment",
-};
-const label = (t) => names[t] || t.replaceAll("_", " ");
-const key = (f) => f.order_id || f.payment_id;
-const date = (s) =>
-  new Date(s + "T00:00:00").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-async function api(path, opts) {
-  const r = await fetch("/api/" + path, opts);
-  if (!r.ok)
-    throw Error(
-      {
-        403: "Check your import key.",
-        422: "Check all nine filenames, columns and values.",
-        413: "Choose smaller reports.",
-      }[r.status] || "Connection failed. Try again.",
-    );
-  return opts ? null : r.json();
-}
-function Import({ close }) {
-  const [msg, set] = useState("");
-  async function send(e) {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget),
-      token = data.get("key");
-    data.delete("key");
-    if (data.getAll("files").length !== 9) return set("Select all nine CSV files.");
-    set("Checking reports…");
-    try {
-      await api("import", { method: "POST", headers: { "X-Import-Key": token }, body: data });
-      location.reload();
-    } catch (e) {
-      set(e.message);
-    }
-  }
-  return (
-    <form onSubmit={send}>
-      <h2>Import a month</h2>
-      <p>Replace the active reports with nine CSVs. Signed event history stays in the database.</p>
-      <p>
-        Include store orders, both payment and settlement pairs, COD remittances, chargebacks,
-        refunds and the bank statement. Use the original filenames.
-      </p>
-      <label>
-        Reports
-        <input required name="files" multiple type="file" accept=".csv" />
-      </label>
-      <label>
-        Import key
-        <input name="key" required type="password" />
-      </label>
-      <p role="status">{msg}</p>
-      <button type="button" onClick={close}>
-        Cancel
-      </button>{" "}
-      <button className="primary" disabled={msg.includes("…")}>
-        Replace reports
-      </button>
-    </form>
-  );
-}
-function owner(f) {
-  const t = f.issue_type;
-  if (t.startsWith("COD_")) return "Courier";
-  if (t.includes("BANK")) return "Bank";
-  if (["DUPLICATE_PAYMENT", "REFUND_FAILED", "ORPHAN_PAYMENT"].includes(t)) return "Support";
-  return "Payments";
-}
-function Balance({ r }) {
+import { api, cash, date, stamp } from "./common";
+import Review from "./Review";
+import Import from "./Import";
+function Balance({ r, totals }) {
   const residual = r.expected - r.received - r.transit - r.gap;
   return (
     <section className="summary">
@@ -117,24 +36,51 @@ function Balance({ r }) {
           {residual ? "Unexplained difference " + cash(residual) : "Balanced to the paise"} · View
           calculation
         </summary>
-        <div className="math">
-          {[
-            ["Store gross", r.gross],
-            ["Extra captures", r.extra],
-            ["Fees and GST", -r.fees],
-            ["Refunds", -r.refunds],
-            ["Disputes", -r.disputes],
-            ["Net expected", r.expected],
-          ].map(([name, n]) => (
-            <p key={name}>
-              {name}
-              <b>{cash(n)}</b>
+        <div className="breakdown">
+          <div className="math">
+            <strong>Net expected</strong>
+            {[
+              ["Store gross", r.gross],
+              ["Extra captures", r.extra],
+              ["Fees and GST", -r.fees],
+              ["Refunds", -r.refunds],
+              ["Disputes", -r.disputes],
+              ["Net expected", r.expected],
+            ].map(([name, n]) => (
+              <p key={name}>
+                {name}
+                <b>{cash(n)}</b>
+              </p>
+            ))}
+          </div>
+          <div className="math">
+            <strong>Bank credits by channel</strong>
+            {Object.entries(totals).map(([k, v]) => (
+              <p key={k}>
+                {k}
+                <b>{cash(v)}</b>
+              </p>
+            ))}
+            <p>
+              Total credited<b>{cash(r.received)}</b>
             </p>
-          ))}
-          <p>
-            Net expected less bank credits and money in transit leaves the bank gap. A customer may
-            still need a refund even if the bank received the full settlement.
-          </p>
+          </div>
+          <div className="math">
+            <strong>Remaining balance</strong>
+            <p>
+              In transit<b>{cash(r.transit)}</b>
+            </p>
+            <p>
+              Explained gap<b>{cash(r.gap)}</b>
+            </p>
+            <p>
+              Unexplained<b>{cash(residual)}</b>
+            </p>
+            <p>
+              Net expected less bank credits and money in transit leaves the bank gap. A customer
+              may still need a refund even if the bank received the full settlement.
+            </p>
+          </div>
         </div>
       </details>
     </section>
@@ -200,205 +146,134 @@ function History({ status, month }) {
     </section>
   );
 }
-function Evidence({ f, r, status, trace, q }) {
-  const [copied, setCopied] = useState("");
-  if (!f)
-    return (
-      <aside>
-        {trace?.length ? (
-          <>
-            <h2>{q.toUpperCase()}</h2>
-            <ol>
-              {trace.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ol>
-          </>
-        ) : (
-          <p>Choose an exception or search a store order.</p>
-        )}
-      </aside>
-    );
-  const lines = r.evidence[key(f)] || [];
-  const day = r.cashfreeDays[f.payment_id];
-  const summary = [
-    owner(f) + " review · " + label(f.issue_type),
-    [f.order_id, f.payment_id].filter(Boolean).join(" / "),
-    f.explanation,
-    "At stake " + cash(f.amount) + " · Bank gap " + cash(f.bankGap),
-    ...lines,
-    f.action,
-  ].join("\n");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(summary);
-      setCopied("Copied");
-    } catch {
-      setCopied("Select and copy the text below");
-    }
-  }
-  return (
-    <aside aria-label="Case evidence">
-      <div className="pair">
-        <small>{owner(f)} review</small>
-        <code>{key(f)}</code>
-      </div>
-      <h2>{label(f.issue_type)}</h2>
-      <p>{f.explanation}</p>
-      <div className="impact">
-        <span>
-          At stake <b>{cash(f.amount)}</b>
-        </span>
-        <span>
-          Bank impact <b>{cash(f.bankGap)}</b>
-        </span>
-      </div>
-      <ol>
-        {lines.map((v, i) => (
-          <li key={i}>{v}</li>
-        ))}
-      </ol>
-      {day && (
-        <div className="context">
-          Cashfree gateway · {date(day)}
-          <br />
-          {status?.services?.["Payment Gateway"]?.[day] || "History unavailable"}{" "}
-          {status?.stale ? "(cached)" : ""} · Context only
-        </div>
-      )}
-      <strong>Next step</strong>
-      <p>{f.action}</p>
-      <button onClick={copy}>{copied || "Copy case summary"}</button>
-      {copied && copied !== "Copied" && (
-        <textarea aria-label="Case summary" readOnly value={summary} />
-      )}
-    </aside>
+
+function Deliveries({ events, last, error }) {
+  const [mode, select] = useState("All");
+  const dup = events.counts.Duplicate || 0;
+  const rejected = Object.values(events.counts).reduce((a, b) => a + b, 0) - dup;
+  const rows = events.log.filter(
+    (e) =>
+      mode === "All" ||
+      (mode === "Rejected" ? !["Duplicate", "Accepted"].includes(e.outcome) : mode === e.outcome),
   );
-}
-function Deliveries({ events }) {
   return (
     <section className="deliveries">
-      <h2>Signed deliveries</h2>
+      <div className="line">
+        <h2>Webhook activity</h2>
+        <span>{error ? "Offline" : "Checked " + stamp(last)}</span>
+      </div>
       <p>
-        {events.count.toLocaleString("en-IN")} unique events · Latest eight · Refreshes every 10
-        seconds
+        Signed endpoint · Polls every 10 seconds. Offline archive excluded. Rejected and duplicate
+        counts start with monitoring.
       </p>
-      {!events.latest.length && (
-        <p>
-          Waiting for signed requests at /webhooks/payments. The offline archive is excluded from
-          this count.
-        </p>
-      )}
-      {events.latest.map((e) => (
-        <div className="event" key={e.id}>
-          <code>{e.id}</code>
-          <strong>{e.type}</strong>
-          <span>
-            {e.data.gateway} · {e.data.order_id}
-          </span>
-          <b>{cash(Math.round(e.data.amount * 100))}</b>
-        </div>
-      ))}
+      <div className="teams">
+        {Object.entries({
+          All: events.count + dup + rejected,
+          Accepted: events.count,
+          Duplicate: dup,
+          Rejected: rejected,
+        }).map(([k, n]) => (
+          <button key={k} onClick={() => select(k)} aria-pressed={k === mode}>
+            {k === "Accepted" ? "Unique" : k === "All" ? "Received" : k}
+            <b>{n.toLocaleString("en-IN")}</b>
+          </button>
+        ))}
+      </div>
+      <p>Latest 30 deliveries · {mode}</p>
+      {!rows.length && <p>No matching deliveries. Waiting at /webhooks/payments.</p>}
+      {rows.map((e, i) => {
+        const d = events.latest.find((x) => x.id === e.id);
+        return (
+          <div key={i} className="event">
+            <span>{stamp(e.time)}</span>
+            <b
+              className={
+                e.outcome === "Accepted" ? "good" : e.outcome === "Duplicate" ? "pending" : "bad"
+              }
+            >
+              {e.outcome}
+            </b>
+            <code>{e.id || "Payload discarded"}</code>
+            {d && (
+              <span>
+                {d.type} · {d.data.order_id}
+              </span>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
 function App() {
-  const [r, report] = useState(),
+  const [desk, setDesk] = useState(),
     [events, feed] = useState(),
-    [error, fail] = useState(""),
-    [status, updateStatus] = useState(),
-    [team, selectTeam] = useState("All"),
-    [q, search] = useState(""),
-    [kind, filter] = useState(""),
-    [picked, pick] = useState(),
+    [history, update] = useState([]),
+    [status, setStatus] = useState(),
     [tab, show] = useState("Review"),
-    [trace, lookup] = useState();
-  const modal = useRef(),
-    last = useRef(-1),
-    version = useRef();
+    [error, fail] = useState(""),
+    [last, checked] = useState(),
+    [open, toggle] = useState(false);
+  const modal = useRef();
   useEffect(() => {
     let active = true,
-      busy = false;
+      busy = false,
+      version = "";
     async function sync() {
       if (busy) return;
       busy = true;
       try {
         const e = await api("events");
         if (!active) return;
-        feed(e);
-        if (last.current !== e.count || e.version !== version.current) {
-          const next = await api("report");
+        const current = e.version + "-" + e.count;
+        if (current !== version) {
+          const [d, h] = await Promise.all([api("desk"), api("cases")]);
           if (!active) return;
-          report(next);
-          last.current = e.count;
-          version.current = e.version;
+          setDesk(d);
+          update(h);
+          version = current;
         }
+        feed(e);
+        checked(Date.now());
         fail("");
-      } catch (e) {
-        if (active) fail(e.message);
+      } catch (err) {
+        if (active) fail(err.message);
       } finally {
         busy = false;
       }
     }
+    function refresh() {
+      api("cashfree-status")
+        .then(setStatus)
+        .catch(() => setStatus(null));
+    }
     sync();
-    const timer = setInterval(sync, 10000);
+    refresh();
+    const timer = setInterval(sync, 10000),
+      provider = setInterval(refresh, 900000);
     return () => {
       active = false;
       clearInterval(timer);
+      clearInterval(provider);
     };
   }, []);
-  useEffect(() => {
-    function refresh() {
-      api("cashfree-status")
-        .then(updateStatus)
-        .catch(() => updateStatus(null));
-    }
-    refresh();
-    const timer = setInterval(refresh, 900000);
-    return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    lookup(null);
-    if (!q.trim()) return;
-    const controller = new AbortController();
-    const t = setTimeout(
-      () =>
-        fetch("/api/orders/" + encodeURIComponent(q.trim().toUpperCase()), {
-          signal: controller.signal,
-        })
-          .then((res) => res.json())
-          .then((x) => lookup(Array.isArray(x) ? x : []))
-          .catch(() => {}),
-      250,
+  if (!desk || !events)
+    return (
+      <main className="loading" role="status">
+        <h1>Settle</h1>
+        <p>{error || "Matching orders to the bank statement…"}</p>
+        {error ? (
+          <button onClick={() => location.reload()}>Retry</button>
+        ) : (
+          <>
+            <div />
+            <div />
+            <div />
+          </>
+        )}
+      </main>
     );
-    return () => {
-      clearTimeout(t);
-      controller.abort();
-    };
-  }, [q]);
-  if (!r) return <main role="status">{error || "Matching orders to the bank statement…"}</main>;
-  const rows = r.issues.filter(
-    (f) =>
-      (team === "All" || owner(f) === team) &&
-      (!kind || kind === f.issue_type) &&
-      [f.order_id, f.payment_id, f.explanation, label(f.issue_type)]
-        .join(" ")
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
-  );
-  const f =
-    rows.find(
-      (a) =>
-        a.payment_id === picked?.payment_id &&
-        a.order_id === picked?.order_id &&
-        a.issue_type === picked?.issue_type,
-    ) || rows[0];
-  function chooseTeam(name) {
-    selectTeam(name);
-    search("");
-    filter("");
-    pick(null);
-  }
+  const r = desk.report;
   return (
     <>
       <header>
@@ -419,7 +294,15 @@ function App() {
               </button>
             ))}
           </nav>
-          <button onClick={() => modal.current.showModal()}>Import month</button>
+          <span className="checked">Reconciled {stamp(desk.at)}</span>
+          <button
+            onClick={() => {
+              toggle(true);
+              modal.current.showModal();
+            }}
+          >
+            Import month
+          </button>
         </div>
       </header>
       <main>
@@ -434,99 +317,20 @@ function App() {
             · {r.orders.toLocaleString("en-IN")} orders · Bank through {date(r.cutoff)} IST
           </span>
         </section>
-        <Balance r={r} />
-        {tab === "Events" ? (
-          <Deliveries events={events} />
-        ) : tab === "Cashfree" ? (
-          <History status={status} month={r.month} />
-        ) : (
-          <>
-            <div className="teams" aria-label="Filter by responsible team">
-              {["All", "Bank", "Courier", "Payments", "Support"].map((name) => {
-                const items = r.issues.filter((x) => name === "All" || owner(x) === name);
-                const gap = items.reduce((sum, x) => sum + x.bankGap, 0);
-                return (
-                  <button key={name} aria-pressed={team === name} onClick={() => chooseTeam(name)}>
-                    <span>
-                      {name} <small>{items.length}</small>
-                    </span>
-                    <b>{gap ? cash(gap) : "No bank gap"}</b>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="tools">
-              <h2>
-                Exceptions <sup>{rows.length}</sup>
-              </h2>
-              <input
-                type="search"
-                aria-label="Search orders or references"
-                placeholder="Order, UTR or payment"
-                value={q}
-                onChange={(e) => search(e.target.value)}
-              />
-              <select
-                aria-label="Exception type"
-                value={kind}
-                onChange={(e) => filter(e.target.value)}
-              >
-                <option value="">All issues</option>
-                {[
-                  ...new Set(
-                    r.issues
-                      .filter((x) => team === "All" || owner(x) === team)
-                      .map((f) => f.issue_type),
-                  ),
-                ]
-                  .sort()
-                  .map((t) => (
-                    <option key={t} value={t}>
-                      {label(t)}
-                    </option>
-                  ))}
-              </select>
-              <a className="primary" href="/api/exceptions.csv">
-                Export all CSV ↓
-              </a>
-            </div>
-            <div className="desk">
-              <div className="queue">
-                <div className="row titles">
-                  <span>Issue</span>
-                  <span>Reference</span>
-                  <span>At stake ↓</span>
-                </div>
-                {rows.map((x, i) => (
-                  <button
-                    key={i}
-                    className={"row " + (f === x ? "active" : "")}
-                    aria-pressed={f === x}
-                    onClick={() => {
-                      pick(x);
-                      if (innerWidth < 850) document.querySelector("aside").scrollIntoView();
-                    }}
-                  >
-                    <span>{label(x.issue_type)}</span>
-                    <code>{key(x)}</code>
-                    <b>{cash(x.amount)}</b>
-                  </button>
-                ))}
-                {!rows.length && (
-                  <p>
-                    No matching exceptions.{" "}
-                    {trace?.length ? "Order history available." : "Try another reference."}{" "}
-                    <button onClick={() => chooseTeam("All")}>Reset filters</button>
-                  </p>
-                )}
-              </div>
-              <Evidence key={JSON.stringify(f)} f={f} r={r} status={status} trace={trace} q={q} />
-            </div>
-          </>
-        )}
+        <Balance r={r} totals={desk.totals} />
+        <div hidden={tab !== "Review"}>
+          <Review
+            desk={desk}
+            status={status}
+            history={history}
+            save={(entry) => update((prev) => [...prev, entry])}
+          />
+        </div>
+        {tab === "Events" && <Deliveries events={events} last={last} error={error} />}
+        {tab === "Cashfree" && <History status={status} month={r.month} />}
       </main>
-      <dialog ref={modal}>
-        <Import close={() => modal.current.close()} />
+      <dialog ref={modal} onClose={() => toggle(false)}>
+        {open && <Import desk={desk} close={() => modal.current.close()} />}
       </dialog>
     </>
   );
