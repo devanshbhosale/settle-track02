@@ -65,4 +65,25 @@ class LedgerTest {
         mvc.perform(multipart("/api/import").file(f).header("X-Import-Key","test-import")).andExpect(status().isUnprocessableEntity());
         mvc.perform(get("/api/report")).andExpect(jsonPath("$.orders").value(5000));
     }
+    @Test void anotherMonthUsesItsOwnDatesAndSignedEvidence() throws Exception {
+        var files=App.sample();
+        // Reuse one supplied order and its capture, shifting only the reporting period.
+        files.replaceAll((name,body)->body.lines().findFirst().orElseThrow()+"\n");
+        var order=App.sample().get("store_orders").lines().skip(1).findFirst().orElseThrow();
+        files.put("store_orders",files.get("store_orders")+order.replace("2026-11","2027-01")+"\n");
+        var bank=App.sample().get("bank_statement").lines().skip(1).findFirst().orElseThrow();
+        files.put("bank_statement",files.get("bank_statement")+bank.replace("01-Nov-2026","02-Jan-2027")+"\n");
+        var original=App.archive(mapper).getFirst();
+        var next=new Event(original.id(),original.type(),original.created_at().plusMonths(2),original.data());
+        var r=new Ledger().run(files,List.of(original,next,next));
+        assertEquals("2027-01",r.month());
+        assertEquals(1,r.orders());
+        assertEquals(79920,r.transit());
+        assertEquals(0,r.received());
+        assertTrue(r.issues().isEmpty());
+        files.put("bank_statement",files.get("bank_statement").replace("02-Jan","04-Jan"));
+        var overdue=new Ledger().run(files,List.of(next));
+        assertEquals("UNSETTLED_PAYMENT",overdue.issues().getFirst().issue_type());
+        assertEquals(overdue.expected(),overdue.gap());
+    }
 }
