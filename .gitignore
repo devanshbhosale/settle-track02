@@ -1,0 +1,8 @@
+target/
+node_modules/
+.env*
+*.db
+src/main/resources/static/
+.idea/
+.vercel/
+*.log
