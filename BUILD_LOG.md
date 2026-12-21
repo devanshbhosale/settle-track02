@@ -1,0 +1,47 @@
+# Settle | Track 02
+
+## The finance question
+
+Has a customer paid, has the provider settled that payment, and can finance find the matching bank credit? An order marked paid answers none of those questions by itself. The review queue starts with the largest amounts at stake. Selecting a row shows its source references, the impact on bank receipts and the next check.
+
+## Data flow
+
+```
+Nine CSV reports  -> guarded import -> active SQL snapshot ------+
+Supplied offline archive -> sample order set only --------------+--> Java ledger -> report + CSV
+Gateway -> raw-body HMAC -> unique event ID in SQL -> events ----+        |
+                                                                         v
+Frankfurter daily INR/USD rate -> optional reference only ---------> React review
+```
+
+A single Java 21 Spring Boot process serves React and REST. JDBC stores the active reports and accepted webhook bodies. The built-in sample works on first boot. The local database is H2 in PostgreSQL mode. The Render configuration selects PostgreSQL. Keeping the files as text makes the original inputs easy to replay. At higher volumes, use indexed payment and settlement tables and incremental updates.
+
+## Counting money
+
+- Parse rupees exactly with BigDecimal and store integer paise. Derive the order month in India time and the observation cutoff from the last bank row. Never age this historical report against today's date.
+- Treat the supplied offline event archive as a source file for the matching sample order set. The UTC export misses 22 successful captures and two failures at the start of November. Nine captures belong to December. Other months require their own signed events to cover missing exports.
+- Match captures to orders by ID. An earlier failed attempt does not invalidate a later capture. A fully reversed extra capture is resolved. Duplicate and orphan captures still contribute to the money the gateway owes.
+- Start from gross billable orders, add extra captures, deduct fees including GST, successful refunds and open or lost disputes as of the cutoff. Ignore zero-value replacements, won disputes and later disputes. A failed refund leaves a customer obligation.
+- Compare the net sum of signed settlement items per UTR and COD remittances per remittance reference to matching bank credits. Never infer a bank receipt from a settlement alone. The 10-day COD window and two-day gateway window use calendar days. Treat missing payments as overdue on the due date at close.
+- Separate gross exposure from net bank impact. For an unsettled capture, the export shows the captured amount and the bank gap excludes fees. Refunded duplicates and unresolved customer obligations cannot be counted as missing bank deposits.
+- The gap is a sum of independent case impacts. Any residual appears in the calculation heading. Never force an unexplained difference into a balancing entry.
+
+## November check
+
+5,000 orders. ₹54,80,521.05 gross + ₹12,797.90 extra captures less ₹85,836.26 fees, ₹32,234.23 processed refunds and ₹3,421.00 disputes gives ₹53,71,827.46 expected.
+
+₹50,84,720.13 bank credits + ₹1,85,327.35 in transit + ₹1,01,779.98 explained gap = ₹53,71,827.46.
+
+48 review items across ten types. Four of eight double captures were reversed. One missing batch accounts for ₹79,720.43. A separate bank credit is ₹250 short. The supplied answer key is private, so these are calculated findings.
+
+## Test evidence and AI use
+
+Codex inspected the challenge pack, profiled the sample, generated implementation and tests, and helped troubleshoot packaging. The original suggestion used Next.js. The final build uses Spring Boot, JDBC, React and Maven to align with the developer's existing stack. A naive check of all duplicate captures would have flagged four resolved cases. Comparing payment IDs with processed refunds corrected that approach. The first Windows packaging attempt collided with a running JAR, so the executable now uses an app classifier and preview runs from a separate copy.
+
+The supplied emitter sent 3,740 requests locally. 3,739 succeeded, including duplicate event IDs. The forged request was rejected. SQL held 3,619 unique events. The export was byte-identical before and after the replay. A JUnit check changes a bank credit and expects one fewer exception. Other tests exercise authentication, duplicate handling, temporal boundaries, rollback on malformed input and the CSV snapshot.
+
+## Limitations and cost
+
+This is a single-company demo with public fictional results. Imports replace one active snapshot. There is no multi-user access model. Use test data only. Event history persists across imports. Successful states take precedence over failures. The receipt time is used for the activity feed. A stream-only capture has no known fee until settlement or a gateway export supplies it. Unmatched bank references are ignored to exclude unrelated deposits. Split COD shipments, repeated settlement entities, refunds outside the selected month without a matching export and missing coverage days need more work. A future version should show per-source completeness and quarantine inconsistent files.
+
+Target cost is ₹0 within free allowances. No LLM inference is used. The optional Frankfurter request sends only a date and currencies, uses a short timeout and caches a successful quote in memory. Free services can cold-start and the free Render database expires after 30 days. Verify hosted behavior separately from local tests.
