@@ -18,6 +18,10 @@ services:
         fromDatabase:
           name: settle-track02-db
           property: host
+      - key: DB_NAME
+        fromDatabase:
+          name: settle-track02-db
+          property: database
       - key: DB_USER
         fromDatabase:
           name: settle-track02-db
@@ -30,3 +34,4 @@ services:
         generateValue: true
       - key: IMPORT_KEY
         generateValue: true
+
