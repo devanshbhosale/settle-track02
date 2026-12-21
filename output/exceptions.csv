@@ -1,0 +1,49 @@
+issue_type,order_id,payment_id,amount,explanation
+MISSING_BANK_CREDIT,,setl_t7rhN3EfRde7,79720.43,UTR231010945975 expected ₹79720.43 but bank credited ₹0.00.
+COD_OVERDUE,PG101225,,2548.30,No remittance by the ten-day deadline of 2026-11-22.
+DUPLICATE_PAYMENT,PG102291,8607803914,2427.30,A second capture remains unreversed for this order.
+DUPLICATE_PAYMENT,PG103813,pay_GGr4yY3pfPseKX,1917.60,A second capture remains unreversed for this order.
+COD_OVERDUE,PG103598,,1598.00,No remittance by the ten-day deadline of 2026-11-23.
+COD_OVERDUE,PG100388,,1499.00,No remittance by the ten-day deadline of 2026-11-21.
+PAID_WITHOUT_CAPTURE,PG102851,pay_zrLaKBXvZ3xZxY,1278.40,Store shows payment but no successful capture exists.
+UNSETTLED_PAYMENT,PG101424,pay_kSghNrLCKVs4S6,1199.00,Captured payment has no payout after two days.
+PAID_WITHOUT_CAPTURE,PG100439,pay_vBDpL3y2PGnYDg,1198.50,Store shows payment but no successful capture exists.
+DUPLICATE_PAYMENT,PG101955,3800960584,1198.50,A second capture remains unreversed for this order.
+REFUND_FAILED,PG104189,9639052986,1198.50,Gateway rejected refund rfnd_sfGP2HF2pVsJ.
+UNSETTLED_PAYMENT,PG104827,7100124334,1098.00,Captured payment has no payout after two days.
+ORPHAN_PAYMENT,PG953665,pay_5bvnNByBysqCRi,1098.00,Capture has no matching store order.
+UNSETTLED_PAYMENT,PG100231,3889041823,1017.45,Captured payment has no payout after two days.
+UNSETTLED_PAYMENT,PG100579,pay_hwnQYMeXcZJwxB,958.40,Captured payment has no payout after two days.
+COD_OVERDUE,PG102702,,958.40,No remittance by the ten-day deadline of 2026-11-30.
+ORPHAN_PAYMENT,PG940139,pay_NTQaxis3kcnGTm,899.00,Capture has no matching store order.
+UNSETTLED_PAYMENT,PG103482,pay_ieYje6XD4pm9Cu,898.00,Captured payment has no payout after two days.
+COD_OVERDUE,PG104374,,878.40,No remittance by the ten-day deadline of 2026-11-27.
+PAID_WITHOUT_CAPTURE,PG101724,7433112483,809.10,Store shows payment but no successful capture exists.
+UNSETTLED_PAYMENT,PG104059,pay_2N2bhMrvtEzbr5,799.00,Captured payment has no payout after two days.
+DUPLICATE_PAYMENT,PG100986,6205587187,719.20,A second capture remains unreversed for this order.
+COD_OVERDUE,PG104273,,678.30,No remittance by the ten-day deadline of 2026-11-13.
+ORPHAN_PAYMENT,PG941819,pay_RMwLqHeGLRyMDq,649.00,Capture has no matching store order.
+ORPHAN_PAYMENT,PG986829,pay_Lr9HXVJYqVwKiR,649.00,Capture has no matching store order.
+COD_OVERDUE,PG104138,,559.20,No remittance by the ten-day deadline of 2026-12-01.
+UNSETTLED_PAYMENT,PG101879,9131261832,549.00,Captured payment has no payout after two days.
+REFUND_FAILED,PG102478,pay_Fs9jQMFXLnCD7h,549.00,Gateway rejected refund rfnd_fECDNc6adAdP.
+COD_OVERDUE,PG104322,,528.20,No remittance by the ten-day deadline of 2026-11-24.
+ORPHAN_PAYMENT,PG914441,pay_CXph9AFMvSvTKw,499.00,Capture has no matching store order.
+ORPHAN_PAYMENT,PG950081,pay_KsHhkpVJ2cyANK,499.00,Capture has no matching store order.
+COD_OVERDUE,PG100100,,498.00,No remittance by the ten-day deadline of 2026-11-20.
+REFUND_FAILED,PG104172,pay_axwTPCmaB5UKm8,498.00,Gateway rejected refund rfnd_mwzgrjmE2YpT.
+PAID_WITHOUT_CAPTURE,PG102554,pay_kTaVQ2q4ST72Jm,460.75,Store shows payment but no successful capture exists.
+REFUND_FAILED,PG101554,pay_hJPJ8Va7zSTgHC,448.20,Gateway rejected refund rfnd_uXdzDbns9XWt.
+COD_OVERDUE,PG102113,,385.75,No remittance by the ten-day deadline of 2026-12-02.
+PAID_WITHOUT_CAPTURE,PG104737,pay_8XvNpB8CR2Tsy2,363.10,Store shows payment but no successful capture exists.
+BANK_AMOUNT_MISMATCH,,84124710,250.00,UTR919520984634 expected ₹23633.04 but bank credited ₹23383.04.
+PAYMENT_AMOUNT_MISMATCH,PG100578,pay_wQ75QqRqp3UPEB,200.00,Order was ₹718.20 but capture was ₹518.20.
+PAYMENT_AMOUNT_MISMATCH,PG102267,pay_stp83vjUb24swy,200.00,Order was ₹998.00 but capture was ₹798.00.
+COD_SHORT_REMITTANCE,PG101333,642491485961,150.00,Courier remitted ₹1198.50 against ₹1348.50 due.
+PAYMENT_AMOUNT_MISMATCH,PG104207,pay_9cLuWvzasfAPLe,150.00,Order was ₹328.20 but capture was ₹178.20.
+COD_SHORT_REMITTANCE,PG102367,027679918244,100.00,Courier remitted ₹449.00 against ₹549.00 due.
+COD_SHORT_REMITTANCE,PG103199,832420095410,100.00,Courier remitted ₹699.00 against ₹799.00 due.
+COD_SHORT_REMITTANCE,PG103552,629772916169,100.00,Courier remitted ₹698.00 against ₹798.00 due.
+COD_SHORT_REMITTANCE,PG104372,716892321711,100.00,Courier remitted ₹799.00 against ₹899.00 due.
+PAYMENT_AMOUNT_MISMATCH,PG100899,pay_XgMy97iRqejNAv,50.00,Order was ₹1144.95 but capture was ₹1094.95.
+PAYMENT_AMOUNT_MISMATCH,PG104690,4956225650,50.00,Order was ₹748.50 but capture was ₹698.50.
