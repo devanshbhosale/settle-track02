@@ -176,5 +176,23 @@ public class App {
             );
         });
         cached = null;
+        importVersion++;
+    }
+
+    private volatile long importVersion;
+
+    long count() {
+        return db.queryForObject("select count(*) from hooks", Long.class);
+    }
+
+    @GetMapping("/api/events")
+    Map<String, Object> feed() throws IOException {
+        var latest = new ArrayList<Event>();
+        for (var body : db.queryForList(
+            "select body from hooks order by arrived desc,event_id desc limit 8",
+            String.class
+        ))
+            latest.add(mapper.readValue(body, Event.class));
+        return Map.of("count", count(), "latest", latest, "version", importVersion);
     }
 }
