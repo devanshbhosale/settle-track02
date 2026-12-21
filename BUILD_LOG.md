@@ -11,7 +11,7 @@ Nine CSV reports  -> guarded import -> active SQL snapshot ------+
 Supplied offline archive -> sample order set only --------------+--> Java ledger -> report + CSV
 Gateway -> raw-body HMAC -> unique event ID in SQL -> events ----+        |
                                                                          v
-Frankfurter daily INR/USD rate -> optional reference only ---------> React review
+Cashfree public service history -> dated context ------------------> React review
 ```
 
 A single Java 21 Spring Boot process serves React and REST. JDBC stores the active reports and accepted webhook bodies. The built-in sample works on first boot. The local database is H2 in PostgreSQL mode. The Render configuration selects PostgreSQL. Keeping the files as text makes the original inputs easy to replay. At higher volumes, use indexed payment and settlement tables and incremental updates.
@@ -44,6 +44,16 @@ The supplied emitter sent 3,740 requests locally. 3,739 succeeded, including dup
 
 This is a single-company demo with public fictional results. Imports replace one active snapshot. There is no multi-user access model. Use test data only. Event history persists across imports. Successful states take precedence over failures. The receipt time is used for the activity feed. A stream-only capture has no known fee until settlement or a gateway export supplies it. Unmatched bank references are ignored to exclude unrelated deposits. Split COD shipments, repeated settlement entities, refunds outside the selected month without a matching export and missing coverage days need more work. A future version should show per-source completeness and quarantine inconsistent files.
 
-Target cost is ₹0 within free allowances. No LLM inference is used. The optional Frankfurter request sends only a date and currencies, uses a short timeout and caches a successful quote in memory. Free services can cold-start and the free Render database expires after 30 days. Verify hosted behavior separately from local tests.
+Target cost is ₹0 within free allowances. No LLM inference is used. The Cashfree status request sends no order data. Successful snapshots are cached for 15 minutes. Failure triggers a one-minute backoff. A provider outage or a change in the public page layout can make service history unavailable. Free services can cold-start and the free Render database expires after 30 days. Verify hosted behavior separately from local tests.
 
 The first Render launch reached PostgreSQL but failed because the assumed database name did not exist. The Blueprint now reads the provisioned database name alongside the host and credentials.
+
+## Second review
+
+The USD conversion did not help identify a missing transfer. Its replacement reads [Cashfree's public service history](https://statuspage.cashfree.com/) over HTTP. Payment Gateway and Payouts have separate daily records. The case panel uses the date of the payment or settlement, which may differ from the refund date. An incident provides context only. It never changes amounts, status or priority. Stale snapshots are labelled. Missing dates mean unknown.
+
+The team filters propose one way of routing work. Finance checks bank differences, couriers handle COD issues, support handles customer charges and unmatched payments, and payments staff check captures and payouts. Case summaries copy to the clipboard for a human to review. Nothing is sent automatically.
+
+The first batch comparison could overlook an incorrect individual payout. The ledger now compares each known capture less fees against its settlement line separately from checking the bank transfer. A one-paise test produces offsetting gaps at those two stages. Other changes cover pending checkouts, post-month refunds before the cutoff, import header validation and limiting webhook bodies before parsing.
+
+The 25 JUnit tests cover the original month plus targeted variations, including a January fixture, dispute dates, provider parsing, malformed signed bodies, conflicting IDs and an invalid import after a successful one. The full local replay used the supplied emitter. The public application starts with the supplied archive. An empty Events tab only means no signed deliveries have been recorded there.

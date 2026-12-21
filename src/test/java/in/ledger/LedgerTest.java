@@ -128,6 +128,15 @@ class LedgerTest {
                 .header("X-Signature", sig)
                 .content(raw)
         ).andExpect(status().isBadRequest());
+        var changed = mapper.writeValueAsBytes(
+            new Event(event.id(), "payment.failed", event.created_at(), event.data())
+        );
+        mvc.perform(
+            post("/webhooks/payments")
+                .header("X-Event-Id", event.id())
+                .header("X-Signature", signature(changed))
+                .content(changed)
+        ).andExpect(status().isConflict());
         mvc.perform(get("/api/events")).andExpect(jsonPath("$.count").value(1));
     }
 
@@ -175,5 +184,51 @@ class LedgerTest {
         var overdue = new Ledger().run(files, List.of(next));
         assertEquals("UNSETTLED_PAYMENT", overdue.issues().getFirst().issue_type());
         assertEquals(overdue.expected(), overdue.gap());
+    }
+
+    @Test
+    void oversizedDeliveryStopsBeforeParsing() throws Exception {
+        mvc.perform(
+            post("/webhooks/payments")
+                .header("X-Event-Id", "large")
+                .header("X-Signature", "00")
+                .content(new byte[16385])
+        ).andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test
+    void signedMalformedJsonReturnsBadRequest() throws Exception {
+        byte[] body = "{".getBytes(UTF_8);
+        mvc.perform(
+            post("/webhooks/payments")
+                .header("X-Event-Id", "bad")
+                .header("X-Signature", signature(body))
+                .content(body)
+        ).andExpect(status().isBadRequest());
+    }
+
+    private String signature(byte[] body) throws Exception {
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("unit-test-only".getBytes(UTF_8), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal(body));
+    }
+
+    @Test
+    void invalidReplacementLeavesPreviousSnapshotAvailable() throws Exception {
+        var files = App.sample();
+        upload(files, 200);
+        files.put("bank_statement", "date,credit\n09-Dec-2026,100\n");
+        upload(files, 422);
+        mvc.perform(get("/api/report"))
+            .andExpect(jsonPath("$.received").value(508472013))
+            .andExpect(jsonPath("$.issues.length()").value(48));
+    }
+
+    private void upload(Map<String, String> files, int expected) throws Exception {
+        var request = multipart("/api/import");
+        files.forEach((name, body) ->
+            request.file(new MockMultipartFile("files", name + ".csv", "text/csv", body.getBytes(UTF_8)))
+        );
+        mvc.perform(request.header("X-Import-Key", "test-import")).andExpect(status().is(expected));
     }
 }
