@@ -1,0 +1,191 @@
+WEBVTT
+
+00:00:00.350 --> 00:00:03.197
+Where did the money go? Settle follows five
+
+00:00:03.197 --> 00:00:06.045
+thousand orders from two payment gateways and cash
+
+00:00:06.045 --> 00:00:08.892
+on delivery, all the way to the bank.
+
+00:00:09.719 --> 00:00:13.462
+Start with store sales. Add extra captures, then
+
+00:00:13.462 --> 00:00:17.204
+subtract fees, processed refunds, and eligible disputes. That
+
+00:00:17.204 --> 00:00:20.011
+gives the net amount we expect.
+
+00:00:20.732 --> 00:00:23.986
+Only a matching bank transfer counts as received.
+
+00:00:23.986 --> 00:00:27.240
+Just over one lakh eighty-five thousand rupees is
+
+00:00:27.240 --> 00:00:29.274
+still inside the collection window.
+
+00:00:30.300 --> 00:00:33.492
+Two bank cases account for nearly seventy-nine percent
+
+00:00:33.492 --> 00:00:36.683
+of the gap. The largest is a missing
+
+00:00:36.683 --> 00:00:39.077
+transfer worth almost eighty thousand rupees.
+
+00:00:39.994 --> 00:00:43.227
+Open the batch to see its transfer reference.
+
+00:00:43.227 --> 00:00:46.460
+Seventy-four settlement items belong to this single missing
+
+00:00:46.460 --> 00:00:46.864
+credit.
+
+00:00:47.733 --> 00:00:51.246
+Select both cases to preview recovery. The remaining
+
+00:00:51.246 --> 00:00:54.759
+gap would be about twenty-two thousand rupees. This
+
+00:00:54.759 --> 00:00:56.954
+leaves the actual ledger untouched.
+
+00:00:59.739 --> 00:01:02.821
+Now search by airway bill. Blue Dart collected
+
+00:01:02.821 --> 00:01:05.904
+five hundred and forty-nine rupees and sent back
+
+00:01:05.904 --> 00:01:07.445
+four hundred and forty-nine.
+
+00:01:08.349 --> 00:01:11.161
+Expand the remittance to see the source row.
+
+00:01:11.161 --> 00:01:13.974
+The bank credited the smaller batch in full,
+
+00:01:13.974 --> 00:01:16.786
+so the courier owes the missing hundred rupees.
+
+00:01:19.002 --> 00:01:21.910
+Start an investigation and leave a note. Each
+
+00:01:21.910 --> 00:01:24.819
+update is saved in a private journal for
+
+00:01:24.819 --> 00:01:27.727
+this browser, separate from the original financial evidence.
+
+00:01:28.818 --> 00:01:31.867
+Resolving a review requires a reason. It closes
+
+00:01:31.867 --> 00:01:34.916
+the task without inventing a bank credit or
+
+00:01:34.916 --> 00:01:37.203
+removing the discrepancy from the export.
+
+00:01:38.140 --> 00:01:41.076
+If the courier needs to confirm a correction,
+
+00:01:41.076 --> 00:01:44.012
+reopen the case. The previous notes and resolution
+
+00:01:44.012 --> 00:01:45.480
+stay in its history.
+
+00:01:47.921 --> 00:01:50.970
+Here, two payments succeeded for a single order.
+
+00:01:50.970 --> 00:01:54.019
+One extra charge still needs a refund, even
+
+00:01:54.019 --> 00:01:56.306
+if both payments reached the bank.
+
+00:01:58.635 --> 00:02:01.959
+This second order also had two captures. The
+
+00:02:01.959 --> 00:02:05.283
+extra payment was refunded. Its history stays searchable
+
+00:02:05.283 --> 00:02:07.360
+without creating a false alarm.
+
+00:02:09.672 --> 00:02:12.626
+Here the store says refunded, but the gateway
+
+00:02:12.626 --> 00:02:15.580
+reports a failure. Support should check for a
+
+00:02:15.580 --> 00:02:17.796
+later retry before issuing another refund.
+
+00:02:19.113 --> 00:02:22.523
+Filter for orders marked paid with no successful
+
+00:02:22.523 --> 00:02:25.933
+capture. Five remain. A failed attempt followed by
+
+00:02:25.933 --> 00:02:28.491
+a successful retry does not count.
+
+00:02:29.873 --> 00:02:32.781
+Here are the results of the supplied webhook
+
+00:02:32.781 --> 00:02:35.690
+replay. Out of three thousand seven hundred and
+
+00:02:35.690 --> 00:02:38.598
+forty requests, one hundred and twenty were duplicates.
+
+00:02:39.440 --> 00:02:42.357
+One request had a forged signature. The server
+
+00:02:42.357 --> 00:02:45.273
+rejected it before processing the payment and kept
+
+00:02:45.273 --> 00:02:47.825
+the untrusted body out of the log.
+
+00:02:48.773 --> 00:02:52.186
+Cashfree publishes separate histories for its gateway and
+
+00:02:52.186 --> 00:02:55.600
+payouts. An incident gives the reviewer context, but
+
+00:02:55.600 --> 00:02:57.733
+never changes a financial result.
+
+00:02:58.956 --> 00:03:02.218
+To switch months, select the nine original reports.
+
+00:03:02.218 --> 00:03:05.480
+Review the proposed totals and changes to the
+
+00:03:05.480 --> 00:03:08.334
+exception list before replacing the active month.
+
+00:03:10.201 --> 00:03:13.427
+Export the full list for reconciliation, or select
+
+00:03:13.427 --> 00:03:16.652
+a smaller set for follow-up. The handover summary
+
+00:03:16.652 --> 00:03:19.474
+includes the bank impact and next actions.
+
+00:03:20.206 --> 00:03:23.901
+Settle found forty-eight cases. After accounting for money
+
+00:03:23.901 --> 00:03:27.596
+received, transfers in transit, and the explained gap,
+
+00:03:27.596 --> 00:03:30.368
+the remaining difference is zero paise.
+
