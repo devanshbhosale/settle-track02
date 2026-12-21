@@ -35,6 +35,10 @@ public class App {
     String importKey;
 
     private Ledger.Report cached;
+    private Instant reconciled;
+    private Trails trails;
+    private String snapshot;
+    private String importVersion = UUID.randomUUID().toString();
     private long revision = -1;
     private Map<String, String> demo;
 
@@ -86,6 +90,16 @@ public class App {
         });
         if (demo == null) demo = sample();
         if (files.isEmpty()) files.putAll(demo);
+        cached = calculate(files);
+        trails = new Trails(files, cached);
+        snapshot = UUID.randomUUID().toString();
+        reconciled = Instant.now();
+        revision = current;
+        return cached;
+    }
+
+    private Ledger.Report calculate(Map<String, String> files) throws IOException {
+        if (demo == null) demo = sample();
         boolean sampleOrders = files
             .get("store_orders")
             .lines()
@@ -94,9 +108,30 @@ public class App {
         var events = sampleOrders ? archive(mapper) : new ArrayList<Event>();
         for (String body : db.queryForList("select body from hooks order by event_id", String.class))
             events.add(mapper.readValue(body, Event.class));
-        cached = new Ledger().run(files, events);
-        revision = current;
-        return cached;
+        return new Ledger().run(files, events);
+    }
+
+    @GetMapping("/api/desk")
+    synchronized Map<String, Object> desk() throws IOException {
+        var data = overview();
+        return Map.of(
+            "report",
+            data,
+            "at",
+            reconciled,
+            "snapshot",
+            snapshot,
+            "routes",
+            trails.routes(),
+            "totals",
+            trails.totals()
+        );
+    }
+
+    @GetMapping("/api/trail")
+    synchronized Object trail(@RequestParam String query) throws IOException {
+        report();
+        return trails.find(query);
     }
 
     @GetMapping("/api/report")
@@ -138,11 +173,72 @@ public class App {
             .body(report().csv());
     }
 
+    private record Upload(Map<String, String> files, Map<String, Integer> sizes, Ledger.Report report) {}
+
+    @PostMapping("/api/import/preview")
+    synchronized Object preview(
+        @RequestHeader("X-Import-Key") String key,
+        @RequestParam("files") MultipartFile[] uploads
+    ) throws IOException {
+        var before = report();
+        var upload = validateUpload(key, uploads);
+        var next = upload.report();
+        var ids = before
+            .issues()
+            .stream()
+            .map(f -> Cases.key(before, f))
+            .toList();
+        var added = next
+            .issues()
+            .stream()
+            .filter(f -> !ids.contains(Cases.key(next, f)))
+            .toList();
+        return Map.of(
+            "month",
+            next.month(),
+            "orders",
+            next.orders(),
+            "sizes",
+            upload.sizes(),
+            "issues",
+            next.issues().size(),
+            "added",
+            added.size(),
+            "removed",
+            ids.size() - next.issues().size() + added.size(),
+            "expected",
+            next.expected(),
+            "received",
+            next.received(),
+            "transit",
+            next.transit(),
+            "gap",
+            next.gap()
+        );
+    }
+
     @PostMapping("/api/import")
     synchronized void upload(
         @RequestHeader("X-Import-Key") String key,
-        @RequestParam("files") MultipartFile[] uploads
-    ) {
+        @RequestParam("files") MultipartFile[] uploads,
+        @RequestHeader(value = "If-Match", required = false) String expectedSnapshot
+    ) throws IOException {
+        report();
+        if (
+            expectedSnapshot != null && !expectedSnapshot.equals(snapshot)
+        ) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        var files = validateUpload(key, uploads).files();
+        tx.executeWithoutResult(status -> {
+            db.update("delete from reports");
+            files.forEach((name, body) ->
+                db.update("insert into reports(name,body) values(?,?)", name, body)
+            );
+        });
+        cached = null;
+        importVersion = UUID.randomUUID().toString();
+    }
+
+    private Upload validateUpload(String key, MultipartFile[] uploads) {
         if (
             importKey.isBlank() || !MessageDigest.isEqual(importKey.getBytes(UTF_8), key.getBytes(UTF_8))
         ) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -159,27 +255,19 @@ public class App {
             }
             if (files.size() != Ledger.FILES.size()) throw new IllegalArgumentException();
             var sampleFiles = sample();
+            var sizes = new LinkedHashMap<String, Integer>();
             for (String name : Ledger.FILES) {
+                sizes.put(name, Ledger.rows(files, name).size());
                 var expected = Ledger.headers(sampleFiles.get(name));
                 if (
                     !Ledger.headers(files.get(name)).containsAll(expected)
                 ) throw new IllegalArgumentException(name);
             }
-            new Ledger().run(files, List.of());
+            return new Upload(files, sizes, calculate(files));
         } catch (Exception ex) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
         }
-        tx.executeWithoutResult(status -> {
-            db.update("delete from reports");
-            files.forEach((name, body) ->
-                db.update("insert into reports(name,body) values(?,?)", name, body)
-            );
-        });
-        cached = null;
-        importVersion++;
     }
-
-    private volatile long importVersion;
 
     long count() {
         return db.queryForObject("select count(*) from hooks", Long.class);
@@ -193,6 +281,41 @@ public class App {
             String.class
         ))
             latest.add(mapper.readValue(body, Event.class));
-        return Map.of("count", count(), "latest", latest, "version", importVersion);
+        var counts = new HashMap<String, Long>();
+        db.query("select outcome,count(*) from delivery_log group by outcome", rs -> {
+            counts.put(rs.getString(1), rs.getLong(2));
+        });
+        var log = db.query(
+            "select outcome,reference,recorded from delivery_log order by seq desc limit 30",
+            (rs, i) -> Map.of("outcome", rs.getString(1), "id", rs.getString(2), "time", rs.getString(3))
+        );
+        var recent = db.query(
+            "select event_id,arrived from hooks order by arrived desc,event_id desc limit 30",
+            (rs, i) ->
+                Map.of(
+                    "outcome",
+                    "Accepted",
+                    "id",
+                    rs.getString(1),
+                    "time",
+                    rs.getTimestamp(2).toInstant().toString()
+                )
+        );
+        log.addAll(recent);
+        log.sort(
+            Comparator.comparing((Map<String, String> m) -> Instant.parse(m.get("time"))).reversed()
+        );
+        return Map.of(
+            "count",
+            count(),
+            "latest",
+            latest,
+            "version",
+            importVersion,
+            "counts",
+            counts,
+            "log",
+            log.stream().limit(30).toList()
+        );
     }
 }

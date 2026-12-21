@@ -27,36 +27,45 @@ class WebhookController {
         this.secret = secret;
     }
 
+    private ResponseEntity<Void> log(int code, String outcome, String reference) {
+        db.update(
+            "insert into delivery_log(outcome,reference,recorded) values(?,?,?)",
+            outcome,
+            reference,
+            java.time.Instant.now().toString()
+        );
+        return ResponseEntity.status(code).build();
+    }
+
     @PostMapping("/webhooks/payments")
     ResponseEntity<Void> hook(
-        @RequestHeader("X-Event-Id") String id,
-        @RequestHeader("X-Signature") String signature,
+        @RequestHeader(defaultValue = "", value = "X-Event-Id") String id,
+        @RequestHeader(defaultValue = "", value = "X-Signature") String signature,
         jakarta.servlet.http.HttpServletRequest request
     ) throws Exception {
         if (secret.isBlank()) return ResponseEntity.status(503).build();
         byte[] body = request.getInputStream().readNBytes(16385);
-        if (body.length > 16384) return ResponseEntity.status(413).build();
+        if (body.length > 16384) return log(413, "Too large", "");
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(UTF_8), "HmacSHA256"));
         if (
             !signature.matches("[a-fA-F0-9]{64}") ||
             !MessageDigest.isEqual(mac.doFinal(body), HexFormat.of().parseHex(signature))
-        ) return ResponseEntity.status(401).build();
+        ) return log(401, "Invalid signature", "");
         try {
             Event e = mapper.readValue(body, Event.class);
             e.validate();
-            if (!id.equals(e.id())) return ResponseEntity.badRequest().build();
+            if (!id.equals(e.id())) return log(400, "Invalid payload", "");
         } catch (Exception bad) {
-            return ResponseEntity.badRequest().build();
+            return log(400, "Invalid payload", "");
         }
         String raw = new String(body, UTF_8);
         try {
             db.update("insert into hooks(event_id,body) values(?,?)", id, raw);
         } catch (DuplicateKeyException duplicate) {
             var old = db.queryForObject("select body from hooks where event_id=?", String.class, id);
-            if (!mapper.readTree(raw).equals(mapper.readTree(old))) return ResponseEntity.status(
-                409
-            ).build();
+            if (!mapper.readTree(raw).equals(mapper.readTree(old))) return log(409, "ID conflict", id);
+            return log(200, "Duplicate", id);
         }
         return ResponseEntity.ok().build();
     }
